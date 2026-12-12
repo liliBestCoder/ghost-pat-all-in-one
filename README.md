@@ -52,8 +52,8 @@
 - **🔐 Ghost 加密保险箱零明文托管**：提交凭据后立即加密写入 Ghost 保险箱并清空输入框，插件前端与本地绑定记录仅保留元数据（`secretId`、别名、服务域名等），绝不提供明文回读。
 - **🎯 精确接收器绑定与 SHA-256 校验**：每个应用最多可保存 **16 条凭据**（支持独立启用、停用、编辑、解绑与多账号按域名隔离）；支持自动检测本机 `git.exe`、`gh.exe`、`node.exe`、`python.exe` 等真实接收器路径，配置自动持久化，变更后支持一键 **「重启应用」** 生效。
 - **🛡️ Git 标准协议与输出门禁**：通过标准 Git `credential.helper` 按完整 HTTPS 域名与用户名精准应答，保留原有 helper 作为回退；内置调用链输出门禁，仅放行正常 `clone` / `fetch` / `pull` / `push` / `ls-remote` 网络操作，拦截直接调用 helper、`git credential fill` 及 alias 导出凭据。
-- **🤖 内置 AI Agent 本地 MCP 服务**：宿主模式下自动暴露本机回环 Streamable HTTP MCP 端点（默认 `http://127.0.0.1:23561/mcp`，256 位随机 Bearer 令牌 + 跨站防护，全机仅需配置一份 JSON）。自动为已绑定应用注入非敏感 `PAT_AIO_APP_ID` 实现按应用隔离，AI 可安全查询凭据元数据并一键切换当前应用的默认 SSH 服务器，**全程看不到任何密码或令牌明文**。
-- **⚡ 纯原生 C++17 轻量独立运行**：Windows x64 原生二进制实现，零 Python 运行时依赖，体积小、响应快，并在 Ghost Low-IL 受限沙箱下安全托管运行。
+- **AI Agent 会话连接**。在聊天面板中按 SSH 和 Redis 分组选择目标，确认后由 Agent 调用绑定应用内的原生客户端，面板显示 Agent 回报的实际状态。
+- **Windows x64 原生插件**。插件主程序由 C++17 实现。使用随包提供的 MCP 客户端适配器需要 Python 3.11 或更高版本。
 
 ---
 
@@ -92,6 +92,7 @@ Ghost 校验接收器路径与哈希 ──▶ 仅向真实提供器进程直注
 | **Gitee** · Git HTTPS | 标准 `credential.helper` | 按完整域名、显式端口与用户名匹配 | 支持自定义用户名 |
 | **Azure Repos** · Git HTTPS | 标准 `credential.helper` | 按完整域名、显式端口与用户名匹配 | 默认用户名 `pat` |
 | **OpenSSH** · 用户名密码 | 标准 `SSH_ASKPASS` | 按主机名与用户名精确应答密码提示 | 支持自建服务器与自定义端口（MCP 拼命令）；密码上限 1022 UTF-8 字节 |
+| **Redis CLI** | 环境变量精确直注 | `REDISCLI_AUTH` | 绑定 Windows 版 `redis-cli.exe`，支持 ACL 用户、库号、TLS 和自定义 CA |
 | **GitHub CLI (`gh`)** | 环境变量精确直注 | `GH_TOKEN` | 绑定真实 `gh.exe` |
 | **GitLab CLI (`glab`)** | 环境变量精确直注 | `GITLAB_TOKEN` | 绑定真实 `glab.exe`；自建实例可配 `--hostname` |
 | **npm Registry** | 环境变量精确直注 | `NPM_TOKEN` | 绑定实际执行 npm 的 `node.exe`，需在 `.npmrc` 加入限定引用（见下） |
@@ -146,9 +147,16 @@ Ghost 校验接收器路径与哈希 ──▶ 仅向真实提供器进程直注
 
 PAT All in One 在宿主模式下内置本机回环 **Streamable HTTP MCP** 服务（默认监听 `http://127.0.0.1:23561/mcp`，端口冲突时顺延 `23562–23570`），采用 256 位随机 Bearer 令牌持久化鉴权，拒绝任何携带浏览器 `Origin` 头的跨站请求。
 
-### 一键接入
+### 在聊天里选择 SSH 或 Redis
 
-在插件页面底部的 **「MCP 本地接入」** 卡片中点击 **「复制 MCP 配置」**，将 JSON 粘贴到 Antigravity、Codex、Cursor、Claude Desktop 等 AI Agent 客户端的 MCP 配置中即可——**全机只需配置一份**，无需按应用复制令牌。
+1. 把 AI 客户端绑定到 Ghost，启用 OpenSSH 密码或 Redis CLI 凭据。Redis 需要支持 `REDISCLI_AUTH` 的 Windows 版 `redis-cli.exe`。请核对实例地址和启用的凭据，凭据绑定本身无法限制客户端访问的服务器。
+2. 准备 Python 3.11+。在第三步勾选「在 AI 聊天里选择连接」，选择客户端并生成设置命令。在绑定的应用环境中执行一次并重启客户端。升级已有 MCP 适配器时，重新生成并执行新版设置命令即可。Redis 无需手动执行连接命令。
+3. 在聊天中让 Agent 连接 Redis 或检查 SSH 服务器。支持 MCP Apps 的客户端可内嵌面板，其他客户端可按面板编号在 PAT 顶部的「会话连接」中选择。核对目标后勾选并确认。
+4. Agent 通过当前应用的终端调用原生客户端，使用 `report_connection_status` 回报状态。勾选表示会话选择，「已连接」表示客户端连接成功。单次 Redis 检查结束后客户端退出，面板会显示「已断开」。
+
+随包安装器支持 Codex、Claude Code、Claude Desktop、Gemini CLI、Antigravity 和 Cursor。内嵌显示取决于客户端支持。使用 Codex 适配器时，确认选择不会向聊天插入用户消息。
+
+### 直接使用 HTTP MCP
 
 ### 按应用自动隔离
 
@@ -157,7 +165,9 @@ PAT All in One 在宿主模式下内置本机回环 **Streamable HTTP MCP** 服�
 - **工具参数过滤**：AI Agent 也可将自身 `PAT_AIO_APP_ID` 传入工具的 `appId` 参数，由服务端精准过滤；
 - 每个应用的默认 SSH 目标独立存储，多开终端/多个 Agent 同时工作互不干扰。
 
-### 提供的 MCP 工具（仅元数据，绝不返回明文）
+### MCP 工具
+
+连接面板使用 `open_connection_panel`、`get_session_connections` 和 `report_connection_status`。进入面板模式后，当前 MCP 会话不再提供下列旧版管理工具。
 
 | 工具名 | 作用 |
 | :--- | :--- |
@@ -208,7 +218,7 @@ AI Agent 切好目标后直接调用原生 `ssh` 命令即可，真实密码仍�
 ## FAQ
 
 **插件如何升级？升级会丢失已保存的 PAT 或凭据吗？**  
-请直接在 Ghost 插件中心点击 **「升级」**，**切勿先卸载再重装**（卸载插件会清除该插件在 Ghost 保险箱中保存的凭据）。直接升级会保留全部保险箱凭据、应用绑定与 MCP 令牌；若新版本更新了提供器二进制哈希，升级后在应用卡片点一次 **「重新应用」** 并 **「重启应用」** 即可（Git / SSH 提供器路径变动时重新执行一次首次设置命令即可无损更新）。
+请在 Ghost 插件中心直接升级，保留已有凭据和绑定。v1.1.0 沿用首版 Git 和 SSH 提供器。首次迁移旧版登记路径时，按提示重新执行对应设置命令，再重启绑定应用。使用聊天面板时请一并更新客户端的 MCP 适配器。
 
 **为什么提示「需要批准出网权限 / 宿主拒绝此应用的绑定」？**  
 当你绑定的已有目标本身配置了代理节点时，Ghost 宿主在更新该目标的 `secretEnv` 前会检查插件是否获准操作该节点。只需在 Ghost 插件中心批准 `ghost.egress.v1` 权限，并在 **「允许上游节点」** 中勾选该应用实际使用的上游节点，重新启用插件后再试即可。
